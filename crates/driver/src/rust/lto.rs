@@ -13,13 +13,13 @@ use std::path::{Path, PathBuf};
 use urc_codegen_native::native_program::Placement;
 use urc_common::compat::byte_string::ByteString;
 use urc_frontend_rust::metadata::extent::MEMBER;
+use urc_lowir::ProgramMerger;
 use urc_lowir::ir_symbol_model_h::{
     SBM_INTERNAL, SF_OBJECT_ROOT, SF_REPLACEABLE, SR_NONE, SV_DEFAULT,
 };
 use urc_lowir::lowir_instruction_h::{SymbolId, kNoId};
 use urc_lowir::lowir_program_h::{Program, SymbolKind};
 use urc_lowir::lowir_text_reader_cpp::read_program_text;
-use urc_lowir::merge_program;
 
 use super::archive::{self, Entry};
 use super::libraries::{LinkPlan, Set};
@@ -136,6 +136,7 @@ pub fn prepare(
 
     let exposed_crates = non_lto_dependency_closure(plan, &is_lto);
     let mut protected_symbols = HashSet::new();
+    let mut merger = ProgramMerger::new(&mut root_program);
 
     for (idx, unit) in extracted.into_iter().enumerate() {
         let dep_program = parse_lowir(&unit.lowir, &unit.source_name)?;
@@ -145,7 +146,8 @@ pub fn prepare(
         } else {
             Vec::new()
         };
-        let sym_map = merge_program(&mut root_program, dep_program, (idx + 1) as u32)
+        let sym_map = merger
+            .merge(dep_program, (idx + 1) as u32)
             .map_err(|err| format!("LTO merge failed for {}: {err}", unit.source_name))?;
         if exposed {
             for src_idx in ext_defs {

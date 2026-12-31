@@ -115,4 +115,4 @@ pub use urc_memory::lowir_name_table_h;
 pub mod body_loan;
 #[path = "lowir/merge.rs"]
 pub mod merge;
-pub use merge::{MergeError, merge_program};
+pub use merge::{MergeError, ProgramMerger, merge_program};

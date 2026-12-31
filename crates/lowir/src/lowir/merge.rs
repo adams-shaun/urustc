@@ -177,6 +177,7 @@ struct DstState {
     ext_by_linker: HashMap<NameId, SymbolId>,
     in_order: Vec<bool>,
     asm_fns: HashSet<SymbolId>,
+    asm_tpl_names: HashSet<NameId>,
     role_owners: [SymbolId; kSymbolRoleCount as usize],
     tls_owners: HashMap<SymbolId, SymbolId>,
     dst_sig_overrides: Vec<(SymbolId, SignatureId)>,
@@ -193,9 +194,13 @@ impl DstState {
             }
         }
         let mut asm_fns = HashSet::new();
+        let mut asm_tpl_names = HashSet::new();
         if let Some(module) = dst.assembly.get() {
             for af in &module.functions {
                 asm_fns.insert(af.symbol);
+            }
+            for tpl in &module.templates {
+                asm_tpl_names.insert(tpl.name);
             }
         }
         let mut role_owners = [kNoId; kSymbolRoleCount as usize];
@@ -225,6 +230,7 @@ impl DstState {
             ext_by_linker,
             in_order,
             asm_fns,
+            asm_tpl_names,
             role_owners,
             tls_owners,
             dst_sig_overrides: Vec::new(),
@@ -254,9 +260,7 @@ fn map_location(
     mut loc: DebugLocation,
 ) -> Result<DebugLocation, BadAlloc> {
     loc.file = names.map(dst, loc.file)?;
-    if dst.debug.is_null() {
-        loc.scope = 0;
-    }
+    loc.scope = 0;
     Ok(loc)
 }
 
@@ -390,9 +394,8 @@ fn resolve_external(
         return merge_decl_decl(
             dst,
             src,
-            names,
             state,
-            (unit_index, src_id, dst_id, linker_name),
+            (src_id, dst_id, linker_name),
             sig_base,
             src_sig_overrides,
         );
@@ -421,7 +424,7 @@ fn resolve_external(
             src,
             names,
             state,
-            (unit_index, src_id, dst_id, linker_name),
+            (src_id, dst_id, linker_name),
             sig_base,
             wins,
         )
@@ -429,21 +432,25 @@ fn resolve_external(
         record_losing_src(
             dst,
             src,
-            names,
-            state,
-            (unit_index, src_id, dst_id, linker_name),
+            (src_id, dst_id, linker_name),
             sig_base,
             src_sig_overrides,
         )
     }
 }
 
+fn incompatible_convention_error(dst: &Program, linker_name: NameId) -> MergeError {
+    let spelled = String::from_utf8_lossy(dst.spelling_bytes(linker_name));
+    MergeError(format!(
+        "incompatible calling convention for `{spelled}` across units"
+    ))
+}
+
 fn merge_decl_decl(
     dst: &mut Program,
     src: &Program,
-    names: &mut NameMapper<'_>,
     state: &mut DstState,
-    (unit_index, src_id, dst_id, linker_name): (u32, SymbolId, SymbolId, NameId),
+    (src_id, dst_id, linker_name): (SymbolId, SymbolId, NameId),
     sig_base: u32,
     src_sig_overrides: &mut [Option<SignatureId>],
 ) -> Result<SymbolId, MergeError> {
@@ -466,15 +473,7 @@ fn merge_decl_decl(
             if same_convention(dst, dst_sig, src_sig) {
                 src_sig_overrides[src_id as usize] = Some(src_sig);
             } else {
-                return alloc_fresh_symbol(
-                    dst,
-                    names,
-                    state,
-                    (unit_index, src_id),
-                    src,
-                    sig_base,
-                    Some(linker_name),
-                );
+                return Err(incompatible_convention_error(dst, linker_name));
             }
         }
         let dst_role = dst.symbols[dst_id as usize].metadata.facts.role;
@@ -507,7 +506,7 @@ fn apply_winning_src(
     src: &Program,
     names: &mut NameMapper<'_>,
     state: &mut DstState,
-    (unit_index, src_id, mut dst_id, linker_name): (u32, SymbolId, SymbolId, NameId),
+    (src_id, dst_id, linker_name): (SymbolId, SymbolId, NameId),
     sig_base: u32,
     wins: &mut Vec<WinRecord>,
 ) -> Result<SymbolId, MergeError> {
@@ -525,22 +524,7 @@ fn apply_winning_src(
             if same_convention(dst, old_sig, new_sig) {
                 state.dst_sig_overrides.push((dst_id, old_sig));
             } else {
-                dst_id = alloc_fresh_symbol(
-                    dst,
-                    names,
-                    state,
-                    (unit_index, src_id),
-                    src,
-                    sig_base,
-                    Some(linker_name),
-                )?;
-                state.ext_by_linker.insert(linker_name, dst_id);
-                wins.push(WinRecord {
-                    src_id,
-                    dst_id,
-                    raw_tls_for: src_sym.metadata.tls_for,
-                });
-                return Ok(dst_id);
+                return Err(incompatible_convention_error(dst, linker_name));
             }
         }
         if state.asm_fns.remove(&dst_id)
@@ -580,11 +564,9 @@ fn apply_winning_src(
 }
 
 fn record_losing_src(
-    dst: &mut Program,
+    dst: &Program,
     src: &Program,
-    names: &mut NameMapper<'_>,
-    state: &mut DstState,
-    (unit_index, src_id, dst_id, linker_name): (u32, SymbolId, SymbolId, NameId),
+    (src_id, dst_id, linker_name): (SymbolId, SymbolId, NameId),
     sig_base: u32,
     src_sig_overrides: &mut [Option<SignatureId>],
 ) -> Result<SymbolId, MergeError> {
@@ -601,16 +583,8 @@ fn record_losing_src(
         if dst_sig != kNoId && src_sig != kNoId && !same_call_signature(dst, dst_sig, src_sig) {
             if same_convention(dst, dst_sig, src_sig) {
                 src_sig_overrides[src_id as usize] = Some(src_sig);
-            } else if src_sym.kind == SymbolKind::FunctionDeclaration {
-                return alloc_fresh_symbol(
-                    dst,
-                    names,
-                    state,
-                    (unit_index, src_id),
-                    src,
-                    sig_base,
-                    Some(linker_name),
-                );
+            } else {
+                return Err(incompatible_convention_error(dst, linker_name));
             }
         }
     }
@@ -776,11 +750,6 @@ fn merge_assembly(
             Ok::<_, BadAlloc>(AssemblyModule::default())
         })?));
     }
-    let mut existing_tpl_names: HashSet<NameId> = dst
-        .assembly
-        .get()
-        .map(|m| m.templates.iter().map(|t| t.name).collect())
-        .unwrap_or_default();
 
     let mut mapped_tpl_locs = Vec::with_capacity(src_mod.templates.len());
     let mut new_tpl_names = Vec::with_capacity(src_mod.templates.len());
@@ -790,11 +759,11 @@ fn merge_assembly(
         let mut label = decimal::unsigned(u64::from(new_id))?;
         label.insert_prefix(b"_cppgm_asm.")?;
         let mut name_id = dst.intern_name(label.as_bytes())?;
-        if existing_tpl_names.contains(&name_id) {
+        if state.asm_tpl_names.contains(&name_id) {
             let fallback = format!("_cppgm_asm.lto.{unit_index}.{new_id}");
             name_id = dst.intern_name(fallback.as_bytes())?;
         }
-        existing_tpl_names.insert(name_id);
+        state.asm_tpl_names.insert(name_id);
         new_tpl_names.push(name_id);
     }
 
@@ -894,62 +863,66 @@ fn merge_auxiliary_tables(
     state: &DstState,
     sym_map: &[SymbolId],
 ) -> Result<(), BadAlloc> {
-    let mut seen_aliases: HashSet<NameId> = dst.aliases.iter().map(|a| a.object).collect();
-    for alias in &src.aliases {
-        let object = names.map(dst, alias.object)?;
-        let target = sym_map[alias.target as usize];
-        if object == 0 || !seen_aliases.insert(object) {
-            continue;
+    if !dst.aliases.is_empty() || !src.aliases.is_empty() {
+        let mut seen_aliases: HashSet<NameId> = dst.aliases.iter().map(|a| a.object).collect();
+        for alias in &src.aliases {
+            let object = names.map(dst, alias.object)?;
+            let target = sym_map[alias.target as usize];
+            if object == 0 || !seen_aliases.insert(object) {
+                continue;
+            }
+            if let Some(&existing) = state.ext_by_linker.get(&object)
+                && matches!(
+                    dst.symbols[existing as usize].kind,
+                    SymbolKind::FunctionDefinition | SymbolKind::GlobalDefinition
+                )
+            {
+                continue;
+            }
+            dst.aliases.push(ObjectAlias { object, target });
         }
-        if let Some(&existing) = state.ext_by_linker.get(&object)
-            && matches!(
-                dst.symbols[existing as usize].kind,
-                SymbolKind::FunctionDefinition | SymbolKind::GlobalDefinition
-            )
-        {
-            continue;
-        }
-        dst.aliases.push(ObjectAlias { object, target });
-    }
-    dst.aliases.retain(|alias| {
-        state.ext_by_linker.get(&alias.object).is_none_or(|&id| {
-            !matches!(
-                dst.symbols[id as usize].kind,
-                SymbolKind::FunctionDefinition | SymbolKind::GlobalDefinition
-            )
-        })
-    });
-
-    let mut all_bindings = std::mem::take(&mut dst.function_bindings);
-    for binding in &src.function_bindings {
-        all_bindings.push(FunctionBinding {
-            symbol: sym_map[binding.symbol as usize],
-            module: names.map(dst, binding.module)?,
-            name: names.map(dst, binding.name)?,
-            imported: binding.imported,
+        dst.aliases.retain(|alias| {
+            state.ext_by_linker.get(&alias.object).is_none_or(|&id| {
+                !matches!(
+                    dst.symbols[id as usize].kind,
+                    SymbolKind::FunctionDefinition | SymbolKind::GlobalDefinition
+                )
+            })
         });
     }
-    let mut seen_imports = HashSet::new();
-    let mut seen_exports = HashSet::new();
-    for binding in all_bindings {
-        let kind = dst.symbols[binding.symbol as usize].kind;
-        if binding.imported {
-            if kind == SymbolKind::FunctionDeclaration && seen_imports.insert(binding.symbol) {
+
+    if !dst.function_bindings.is_empty() || !src.function_bindings.is_empty() {
+        let mut all_bindings = std::mem::take(&mut dst.function_bindings);
+        for binding in &src.function_bindings {
+            all_bindings.push(FunctionBinding {
+                symbol: sym_map[binding.symbol as usize],
+                module: names.map(dst, binding.module)?,
+                name: names.map(dst, binding.name)?,
+                imported: binding.imported,
+            });
+        }
+        let mut seen_imports = HashSet::new();
+        let mut seen_exports = HashSet::new();
+        for binding in all_bindings {
+            let kind = dst.symbols[binding.symbol as usize].kind;
+            if binding.imported {
+                if kind == SymbolKind::FunctionDeclaration && seen_imports.insert(binding.symbol) {
+                    dst.function_bindings.push(binding);
+                }
+            } else if is_function_kind(kind) && seen_exports.insert(binding.name) {
                 dst.function_bindings.push(binding);
             }
-        } else if is_function_kind(kind) && seen_exports.insert(binding.name) {
-            dst.function_bindings.push(binding);
         }
     }
 
-    let mut raw_entries = std::mem::take(&mut dst.equivalent_entries);
-    for entry in &src.equivalent_entries {
-        raw_entries.push(EquivalentEntry {
-            symbol: sym_map[entry.symbol as usize],
-            target: sym_map[entry.target as usize],
-        });
-    }
-    if !raw_entries.is_empty() {
+    if !dst.equivalent_entries.is_empty() || !src.equivalent_entries.is_empty() {
+        let mut raw_entries = std::mem::take(&mut dst.equivalent_entries);
+        for entry in &src.equivalent_entries {
+            raw_entries.push(EquivalentEntry {
+                symbol: sym_map[entry.symbol as usize],
+                target: sym_map[entry.target as usize],
+            });
+        }
         let mut seen_entry_syms = HashSet::new();
         let mut seen_targets = HashSet::new();
         let mut valid_entries = Vec::with_capacity(raw_entries.len());
@@ -978,63 +951,93 @@ fn merge_auxiliary_tables(
     Ok(())
 }
 
-/// Merges `src` into `dst` as compilation unit `unit_index`, resolving external
-/// symbols by effective linker name while keeping `SBM_INTERNAL` symbols
-/// unit-private and moving `FunctionBody` allocations without cloning.
-///
-/// Returns the `dst` [`SymbolId`] corresponding to each `src` [`SymbolId`].
-pub fn merge_program(
-    dst: &mut Program,
-    mut src: Program,
-    unit_index: u32,
-) -> Result<Vec<SymbolId>, MergeError> {
-    let dst_empty = dst.symbols.is_empty() && dst.assembly.is_null() && !dst.explicit_target;
-    if dst_empty {
-        dst.target = src.target;
-        dst.exception_abi = src.exception_abi;
-    } else if dst.target != src.target || dst.exception_abi != src.exception_abi {
-        return Err(MergeError("incompatible LowIR target profiles".into()));
+/// Reusable cross-unit LowIR merger that maintains destination symbol indexes
+/// across multiple [`ProgramMerger::merge`] calls without rescanning `dst`.
+pub struct ProgramMerger<'a> {
+    dst: &'a mut Program,
+    state: DstState,
+}
+
+impl<'a> ProgramMerger<'a> {
+    /// Creates a merger indexing `dst`'s initial symbols, assembly items and
+    /// singleton roles once.
+    pub fn new(dst: &'a mut Program) -> Self {
+        let state = DstState::of(dst);
+        Self { dst, state }
     }
-    dst.explicit_target |= src.explicit_target;
-    dst.deferred_constant_probes |= src.deferred_constant_probes;
 
-    dst.forward_boundaries.clear();
-    dst.forward_globals.clear();
-    dst.jump_thunks.clear();
-    dst.allocation_functions.clear();
-    dst.unkept_parameters.clear();
-    dst.function_writes.clear();
-    dst.read_only_functions.clear();
+    /// Merges `src` into `dst` as compilation unit `unit_index`, resolving
+    /// external symbols by effective linker name while keeping `SBM_INTERNAL`
+    /// symbols unit-private and moving `FunctionBody` allocations without
+    /// cloning.
+    ///
+    /// Returns the `dst` [`SymbolId`] corresponding to each `src` [`SymbolId`].
+    pub fn merge(
+        &mut self,
+        mut src: Program,
+        unit_index: u32,
+    ) -> Result<Vec<SymbolId>, MergeError> {
+        let dst = &mut *self.dst;
+        let state = &mut self.state;
+        state.dst_sig_overrides.clear();
 
-    let asm_tpl_base = if src.assembly.is_null() {
-        0
-    } else {
-        dst.assembly
-            .get()
-            .map_or(0, |module| module.templates.len() as u32)
-    };
+        if !dst.jump_thunks.is_empty() || !src.jump_thunks.is_empty() {
+            return Err(MergeError(
+                "cannot merge LowIR programs with pre-populated jump thunks".into(),
+            ));
+        }
 
-    let existing_fn_count = dst.functions.len();
-    let mut state = DstState::of(dst);
-    let mut src_asm_fns: Vec<Option<AssemblyFunction>> =
-        (0..src.symbols.len()).map(|_| None).collect();
-    if let Some(src_mod) = src.assembly.get_mut() {
-        for af in std::mem::take(&mut src_mod.functions) {
-            let idx = af.symbol as usize;
-            if idx < src_asm_fns.len() {
-                src_asm_fns[idx] = Some(af);
+        let dst_empty = dst.symbols.is_empty() && dst.assembly.is_null() && !dst.explicit_target;
+        if dst_empty {
+            dst.target = src.target;
+            dst.exception_abi = src.exception_abi;
+        } else if dst.target != src.target || dst.exception_abi != src.exception_abi {
+            return Err(MergeError("incompatible LowIR target profiles".into()));
+        }
+        dst.explicit_target |= src.explicit_target;
+        dst.deferred_constant_probes |= src.deferred_constant_probes;
+
+        dst.forward_boundaries.clear();
+        dst.forward_globals.clear();
+        dst.allocation_functions.clear();
+        dst.unkept_parameters.clear();
+        dst.function_writes.clear();
+        dst.read_only_functions.clear();
+
+        let asm_tpl_base = if src.assembly.is_null() {
+            0
+        } else {
+            dst.assembly
+                .get()
+                .map_or(0, |module| module.templates.len() as u32)
+        };
+
+        let existing_fn_count = dst.functions.len();
+        let mut src_asm_fns: Vec<Option<AssemblyFunction>> =
+            (0..src.symbols.len()).map(|_| None).collect();
+        if let Some(src_mod) = src.assembly.get_mut() {
+            for af in std::mem::take(&mut src_mod.functions) {
+                let idx = af.symbol as usize;
+                if idx < src_asm_fns.len() {
+                    src_asm_fns[idx] = Some(af);
+                }
             }
         }
-    }
 
-    let sig_base;
-    let mut sym_map = vec![kNoId; src.symbols.len()];
-    let mut src_sig_overrides = vec![None; src.symbols.len()];
-    let mut wins = Vec::with_capacity(src.symbols.len());
+        // Move `src.names` out once so a single `NameMapper` cache serves
+        // signatures, symbol resolution, function bodies, assembly and
+        // auxiliary tables while `src` is mutated freely.
+        let src_names = std::mem::replace(
+            &mut src.names,
+            NameTable::new_owned().map_err(MergeError::from)?,
+        );
+        let mut names = NameMapper::new(&src_names);
 
-    {
-        let mut names = NameMapper::new(src.names());
-        sig_base = copy_signatures(dst, &src, &mut names)?;
+        let sig_base = copy_signatures(dst, &src, &mut names)?;
+        let mut sym_map = vec![kNoId; src.symbols.len()];
+        let mut src_sig_overrides = vec![None; src.symbols.len()];
+        let mut wins = Vec::with_capacity(src.symbols.len());
+
         for src_idx in 0..src.symbols.len() {
             let src_id = src_idx as SymbolId;
             let src_sym = &src.symbols[src_idx];
@@ -1045,7 +1048,7 @@ pub fn merge_program(
                 let dst_id = alloc_fresh_symbol(
                     dst,
                     &mut names,
-                    &mut state,
+                    state,
                     (unit_index, src_id),
                     &src,
                     sig_base,
@@ -1062,7 +1065,7 @@ pub fn merge_program(
                     dst,
                     &src,
                     &mut names,
-                    &mut state,
+                    state,
                     (unit_index, src_id),
                     sig_base,
                     src_asm_fns[src_idx].is_some(),
@@ -1072,62 +1075,68 @@ pub fn merge_program(
             };
             sym_map[src_idx] = dst_id;
         }
-    }
 
-    patch_existing_dst_calls(dst, existing_fn_count, &state.dst_sig_overrides);
+        patch_existing_dst_calls(dst, existing_fn_count, &state.dst_sig_overrides);
+        state.dst_sig_overrides.clear();
 
-    for &src_id in &src.order {
-        let dst_id = sym_map[src_id as usize];
-        if dst_id != kNoId {
-            if (dst_id as usize) >= state.in_order.len() {
-                state.in_order.resize(dst_id as usize + 1, false);
-            }
-            if !state.in_order[dst_id as usize] {
-                dst.order.push(dst_id);
-                state.in_order[dst_id as usize] = true;
+        for &src_id in &src.order {
+            let dst_id = sym_map[src_id as usize];
+            if dst_id != kNoId {
+                if (dst_id as usize) >= state.in_order.len() {
+                    state.in_order.resize(dst_id as usize + 1, false);
+                }
+                if !state.in_order[dst_id as usize] {
+                    dst.order.push(dst_id);
+                    state.in_order[dst_id as usize] = true;
+                }
             }
         }
-    }
 
-    // Move `src.names` out so `src.functions` and `src.assembly` can be mutated
-    // freely while mapping remaining spellings into `dst`.
-    let src_names = std::mem::replace(
-        &mut src.names,
-        NameTable::new_owned().map_err(MergeError::from)?,
-    );
-    let mut names = NameMapper::new(&src_names);
-
-    install_wins(
-        dst,
-        &mut src,
-        &mut names,
-        &mut state,
-        &wins,
-        &sym_map,
-        (&src_sig_overrides, sig_base, asm_tpl_base),
-    )?;
-
-    if let Some(src_mod) = src.assembly.get_mut() {
-        merge_assembly(
+        install_wins(
             dst,
-            src_mod,
-            src_asm_fns,
-            &wins,
+            &mut src,
             &mut names,
-            &mut state,
+            state,
+            &wins,
             &sym_map,
-            (unit_index, sig_base, asm_tpl_base),
-            &src_sig_overrides,
+            (&src_sig_overrides, sig_base, asm_tpl_base),
         )?;
+
+        if let Some(src_mod) = src.assembly.get_mut() {
+            merge_assembly(
+                dst,
+                src_mod,
+                src_asm_fns,
+                &wins,
+                &mut names,
+                state,
+                &sym_map,
+                (unit_index, sig_base, asm_tpl_base),
+                &src_sig_overrides,
+            )?;
+        }
+
+        merge_auxiliary_tables(dst, &src, &mut names, state, &sym_map)?;
+
+        if let Ok(mut offsets) = dst.data_item_offsets.lock() {
+            offsets.clear();
+        }
+
+        Ok(sym_map)
     }
+}
 
-    merge_auxiliary_tables(dst, &src, &mut names, &state, &sym_map)?;
-
-    if let Ok(mut offsets) = dst.data_item_offsets.lock() {
-        offsets.clear();
-    }
-
-    Ok(sym_map)
+/// Merges `src` into `dst` as compilation unit `unit_index`, resolving external
+/// symbols by effective linker name while keeping `SBM_INTERNAL` symbols
+/// unit-private and moving `FunctionBody` allocations without cloning.
+///
+/// Returns the `dst` [`SymbolId`] corresponding to each `src` [`SymbolId`].
+pub fn merge_program(
+    dst: &mut Program,
+    src: Program,
+    unit_index: u32,
+) -> Result<Vec<SymbolId>, MergeError> {
+    ProgramMerger::new(dst).merge(src, unit_index)
 }
 
 #[cfg(test)]
@@ -1441,5 +1450,162 @@ mod tests {
             dst.function_bindings.iter().filter(|b| b.imported).count(),
             1
         );
+    }
+
+    #[test]
+    fn map_location_clears_src_debug_scopes_even_when_dst_debug_is_present() {
+        let mut dst = parse_unit(
+            "declare function @dep_fn() -> i32\n\
+             function @root_fn() -> i32 !dbg(root.rs, 1, 1, 1) {\n\
+               block ^entry:\n\
+                 %r = call i32 @dep_fn() !dbg(root.rs, 2, 5, 1)\n\
+                 return i32 %r !dbg(root.rs, 2, 5, 1)\n\
+             }\n\
+             debug_scope 1 @root_fn 0\n",
+            "dst_dbg.lowir",
+        );
+        assert!(!dst.debug.is_null());
+
+        let src = parse_unit(
+            "function @dep_fn() -> i32 !dbg(dep.rs, 10, 1, 2) {\n\
+               block ^entry:\n\
+                 return i32 7 !dbg(dep.rs, 11, 5, 3)\n\
+             }\n\
+             debug_scope 1 @dep_fn 0\n\
+             debug_scope 2 @dep_fn 1\n\
+             debug_scope 3 @dep_fn 2\n",
+            "src_dbg.lowir",
+        );
+        assert!(!src.debug.is_null());
+
+        let sym_map = merge_program(&mut dst, src, 1).expect("merge with -g");
+        assert_valid(&dst);
+
+        // Root function retains its own valid dst.debug scope id.
+        let root_name = dst.intern_name(b"root_fn").unwrap();
+        let root_id = dst.find_symbol(root_name);
+        let root_fn = &dst.functions[dst.symbols[root_id as usize].detail as usize];
+        assert_eq!(root_fn.location.scope, 1);
+
+        // Merged src function and its body locations must have scope == 0.
+        let dep_dst_id = sym_map[0];
+        let dep_fn = &dst.functions[dst.symbols[dep_dst_id as usize].detail as usize];
+        assert_eq!(dep_fn.location.scope, 0);
+        let dep_body = dep_fn.body.get().expect("dep_fn body");
+        assert!(!dep_body.locations.is_empty());
+        for loc in &dep_body.locations {
+            assert_eq!(loc.scope, 0);
+        }
+    }
+
+    #[test]
+    fn convention_mismatch_and_prepopulated_jump_thunks_return_merge_error() {
+        // Weak definition in dst replaced by strong definition in src with different convention.
+        let mut dst_weak = parse_unit(
+            "function @conv_clash(%x : i32) -> i32 [binding=weak] {\n\
+               block ^entry:\n\
+                 return i32 %x\n\
+             }\n",
+            "dst_weak.lowir",
+        );
+        let src_strong = parse_unit(
+            "function @conv_clash(%x : i32) -> i32 [convention=win64] {\n\
+               block ^entry:\n\
+                 return i32 %x\n\
+             }\n",
+            "src_strong.lowir",
+        );
+        assert!(merge_program(&mut dst_weak, src_strong, 1).is_err());
+
+        // Strong definition in dst with losing weak definition in src of different convention.
+        let mut dst_strong = parse_unit(
+            "function @conv_clash(%x : i32) -> i32 {\n\
+               block ^entry:\n\
+                 return i32 %x\n\
+             }\n",
+            "dst_strong.lowir",
+        );
+        let src_weak = parse_unit(
+            "function @conv_clash(%x : i32) -> i32 [binding=weak, convention=win64] {\n\
+               block ^entry:\n\
+                 return i32 %x\n\
+             }\n",
+            "src_weak.lowir",
+        );
+        assert!(merge_program(&mut dst_strong, src_weak, 1).is_err());
+
+        // Pre-populated jump_thunks on either dst or src must be rejected instead of dropped.
+        let mut dst_thunk = parse_unit(
+            "function @f() -> i32 {\n  block ^entry:\n    return i32 1\n}\n",
+            "dst_thunk.lowir",
+        );
+        let src_plain = parse_unit(
+            "function @g() -> i32 {\n  block ^entry:\n    return i32 2\n}\n",
+            "src_plain.lowir",
+        );
+        dst_thunk
+            .jump_thunks
+            .push(crate::lowir_program_h::JumpThunk {
+                symbol: 0,
+                target: 0,
+                this_index: 0,
+                adjustment: 0,
+                vcall_offset: 0,
+            });
+        assert!(merge_program(&mut dst_thunk, src_plain, 1).is_err());
+    }
+
+    #[test]
+    fn program_merger_reuses_dst_state_across_multiple_units() {
+        let mut root = parse_unit(
+            "declare function @mid(%x : i32) -> i32\n\
+             declare function @leaf() -> i64\n\
+             function @main() -> i32 [role=entry] {\n\
+               block ^entry:\n\
+                 %a = call i32 @mid(10)\n\
+                 %b = call i64 @leaf()\n\
+                 %bt = convert trunc i32 i64 %b\n\
+                 %s = binary add i32 %a, %bt\n\
+                 return i32 %s\n\
+             }\n",
+            "root.lowir",
+        );
+        let u1 = parse_unit(
+            "function @priv() -> i64 [binding=internal] {\n\
+               block ^entry:\n\
+                 return i64 5\n\
+             }\n\
+             function @mid(%x : i64) -> i64 [binding=weak] {\n\
+               block ^entry:\n\
+                 return i64 %x\n\
+             }\n\
+             declare function @leaf() -> i32\n",
+            "u1.lowir",
+        );
+        let u2 = parse_unit(
+            "function @priv() -> i32 [binding=internal] {\n\
+               block ^entry:\n\
+                 return i32 32\n\
+             }\n\
+             function @mid(%x : i64) -> i64 {\n\
+               block ^entry:\n\
+                 %p = call i32 @priv()\n\
+                 %pz = convert zext i64 i32 %p\n\
+                 %r = binary add i64 %x, %pz\n\
+                 return i64 %r\n\
+             }\n\
+             function @leaf() -> i32 {\n\
+               block ^entry:\n\
+                 return i32 7\n\
+             }\n",
+            "u2.lowir",
+        );
+
+        {
+            let mut merger = ProgramMerger::new(&mut root);
+            merger.merge(u1, 1).expect("merge u1");
+            merger.merge(u2, 2).expect("merge u2");
+        }
+        assert_valid(&root);
     }
 }
